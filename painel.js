@@ -145,6 +145,8 @@ const TIPOS = { ...(RAPIDO && { rapido: ['Rápido', 'Serviço rápido'] }), diar
 const contaTipo = a => { const n = a.servicos.filter(s => s[tipoVisto]).length; return n ? `${n} de ${a.servicos.length} aparecem` : 'A área toda está escondida'; };
 const jaTem = n => n ? `<p class="fraco">Esta pessoa já recebeu ${plural(n, 'advertência', 'advertências')}.</p>` : '';
 const advertir = (origem, id, nome) => `<button class="claro" data-acao="advertir" data-origem="${origem}" data-id="${esc(id)}" data-nome="${esc(nome)}">Dar advertência</button>`;
+// cópia de segurança: a data fica só neste aparelho
+const ultimaCopia = () => Number(localStorage.getItem('ultima-copia')) || 0, copiaAtrasada = () => Date.now() - ultimaCopia() > 7 * 864e5;
 const ABAS = { aprovar: 'Aprovar', denuncias: 'Denúncias', servicos: 'Serviços', numeros: 'Números' };
 function desenhar() {
   const d = dados;
@@ -183,6 +185,10 @@ function desenhar() {
       ${dado(n.avisos, n.avisos === 1 ? 'pessoa com avisos ligados' : 'pessoas com avisos ligados')}</div>
       <p class="fraco">Dos cadastros: ${n.trabalhar} para trabalhar, ${n.contratar} para contratar e ${n.ambos} para os dois.${n.incompletos ? ` Mais ${plural(n.incompletos, 'pessoa criou conta', 'pessoas criaram conta')} sem terminar o cadastro.` : ''}</p></section>
     ${caixaAvisos()}
+    <section><h2>Cópia de segurança</h2><div class="cartao"><p class="${copiaAtrasada() ? 'erro' : 'bom'}">${ultimaCopia() ? `Última cópia neste aparelho: ${hora(ultimaCopia())}.` : 'Você ainda não baixou nenhuma cópia neste aparelho.'}</p>
+      <p>Baixe uma vez por semana, de preferência no computador. Se o banco de dados der problema, os cadastros voltam por este arquivo.</p>
+      <p class="fraco">Tem nome, telefone e e-mail das pessoas: não mande para ninguém e apague as cópias com mais de 30 dias. As conversas, as senhas e as fotos não entram.</p>
+      <div class="acoes"><button data-acao="copia">Baixar cópia dos dados</button></div></div></section>
     <section><h2>Cobrança dos anúncios</h2><form id="f-cobranca" class="cartao"><p class="${d.cobranca.ligada ? 'bom' : 'fraco'}">${d.cobranca.ligada ? 'Ligada: o anúncio aceito só vai ao ar depois que você confirmar o Pix.' : 'Desligada: anunciar é grátis, e o anúncio aceito vai direto ao ar.'}</p>
       <label>Tipo da chave Pix<select id="k-tipo">${Object.entries(CHAVES).map(([k, t]) => `<option value="${k}" ${k === tipoDaChave(d.cobranca.chave) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Chave Pix<input id="k-chave" required maxlength="77" autocomplete="off" value="${esc(d.cobranca.chave)}"></label><label>Nome de quem recebe, igual ao do banco<input id="k-nome" required minlength="3" maxlength="25" autocomplete="off" value="${esc(d.cobranca.nome)}"></label>
@@ -247,6 +253,13 @@ const acoes = {
     localStorage.removeItem('avisos-desligou'); const espera = ligarAviso(); trocarQuadro(); await espera; if (avisoLigado) dizer('Pronto! Avisos ativados neste celular.');
   },
   async 'desligar-aviso'() { await desligarAviso(); localStorage.setItem('avisos-desligou', '1'); desenhar(); dizer('Avisos desligados neste celular.'); },
+  async copia() {
+    const c = await rpc('admin_copia'), t = c.tabelas, d = new Date(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(c)], { type: 'application/json' })); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    a.download = `dia-ganho-copia-${new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10)}.json`; a.click();
+    localStorage.setItem('ultima-copia', Date.now()); const y = scrollY; desenhar(); scrollTo(0, y);
+    dizer(`Cópia com ${plural(t['public.perfis'].length, 'pessoa', 'pessoas')} e ${plural(t['public.vagas'].length, 'anúncio', 'anúncios')}. Confira o arquivo em Downloads.`);
+  },
   async 'parar-cobranca'() {
     if (!await perguntar('Parar de cobrar?', 'Anunciar volta a ser grátis.' + (dados.pagamentos.length ? ` ${plural(dados.pagamentos.length, 'anúncio que esperava', 'anúncios que esperavam')} pagamento vai para o ar agora.` : ''), 'Parar de cobrar')) return;
     await rpc('admin_cobranca', { ligar: false, chave_pix: '', recebedor: '' }); await abrir(); dizer('Cobrança desligada.');
