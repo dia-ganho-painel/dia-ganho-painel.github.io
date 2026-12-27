@@ -262,8 +262,9 @@ const acoes = {
   async resolver(id) { await rpc('admin_denuncia_resolvida', { qual: id }); await abrir(); dizer('Denúncia resolvida.'); },
   async 'resolver-conversa'(id) { await rpc('admin_conversa_resolvida', { qual: id }); await abrir(); dizer('Denúncia resolvida.'); },
   async advertir(id, b) {
-    const r = await perguntar(`Dar advertência para ${b.dataset.nome}?`, 'A pessoa é avisada, ao abrir o app, de que recebemos uma denúncia, conferimos, e a conta pode ser suspensa se acontecer de novo. Não dizemos quem denunciou.' + (b.dataset.origem === 'anuncio' ? ' O anúncio dela não muda.' : '') + ' Escolha um motivo pronto ou escreva o seu.', 'Enviar advertência', CONDUTAS); if (!r) return;
-    await rpc('admin_advertir', { origem: b.dataset.origem, qual: Number(id), texto: r.texto }); await abrir(); dizer('Advertência enviada. A denúncia foi resolvida.');
+    const r = await perguntar(`Dar advertência para ${b.dataset.nome}?`, 'A pessoa recebe um aviso no celular e, ao abrir o app, lê que recebemos uma denúncia, conferimos, e a conta pode ser suspensa se acontecer de novo. Não dizemos quem denunciou.' + (b.dataset.origem === 'anuncio' ? ' O anúncio dela não muda.' : '') + ' Escolha um motivo pronto ou escreva o seu.', 'Enviar advertência', CONDUTAS); if (!r) return;
+    const nova = await rpc('admin_advertir', { origem: b.dataset.origem, qual: Number(id), texto: r.texto }), n = nova ? await avisar({ advertencia: nova }) : 0;
+    await abrir(); dizer('Advertência enviada e denúncia resolvida.' + (n ? ' A pessoa recebeu o aviso no celular.' : ' O aviso não chegou no celular, mas a pessoa vê quando abrir o app.'));
   },
   async bloquear(id, b) {
     const r = await perguntar(`Bloquear ${b.dataset.nome}?`, 'Os anúncios somem do app e a pessoa não consegue mais usar a conta. Ela vê o motivo que você escrever, e as denúncias contra ela saem da tela.', 'Bloquear', CONDUTAS); if (!r) return;
