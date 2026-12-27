@@ -31,9 +31,17 @@ const MOTIVOS = [
   ['Falta explicar', 'Explique melhor o que precisa ser feito.'],
   ['Tem contato', 'Tire telefone, e-mail, rede social ou endereço completo do texto.'],
   ['Contra as regras', 'O anúncio não segue as regras de uso do Dia Ganho.']];
-function perguntar(titulo, texto, botao, motivo) {
+// motivos prontos de advertência e bloqueio
+const CONDUTAS = [
+  ['Conduta inadequada', 'Conduta inadequada: falta de respeito, ofensa, ameaça, assédio ou preconceito.'],
+  ['Golpe ou cobrança', 'Tentativa de golpe ou cobrança indevida.'],
+  ['Não cumpriu o combinado', 'Não cumpriu o que foi combinado, como pagamento, horário ou serviço.'],
+  ['Informação falsa', 'Informação falsa no cadastro ou no anúncio.'],
+  ['Contra as regras', 'Não seguiu as regras de uso do Dia Ganho.']];
+let prontos = [];
+function perguntar(titulo, texto, botao, motivo) { // motivo = lista de motivos prontos
   const d = $('#dlg'); $('#dlg-t').textContent = titulo; $('#dlg-p').textContent = texto; $('#dlg-ok').textContent = botao;
-  $('#dlg-l').hidden = $('#dlg-m').hidden = !motivo; $('#dlg-m').innerHTML = MOTIVOS.map(([n], i) => `<button type="button" class="claro" data-acao="motivo" data-id="${i}">${n}</button>`).join(''); $('#dlg-c').value = ''; $('#dlg-c').required = !!motivo; d.returnValue = ''; d.showModal();
+  $('#dlg-l').hidden = $('#dlg-m').hidden = !motivo; prontos = motivo || []; $('#dlg-m').innerHTML = prontos.map(([n], i) => `<button type="button" class="claro" data-acao="motivo" data-id="${i}">${n}</button>`).join(''); $('#dlg-c').value = ''; $('#dlg-c').required = !!motivo; d.returnValue = ''; d.showModal();
   return new Promise(r => d.addEventListener('close', () => r(d.returnValue === 'ok' ? { texto: $('#dlg-c').value.trim() } : null), { once: true }));
 }
 
@@ -135,6 +143,8 @@ const limparChave = (t, c) => t === 'celular' ? '+55' + c.replace(/\D/g, '').rep
 const avisar = async body => { try { return (await sb.functions.invoke('avisar-vaga', { body })).data?.enviados || 0; } catch (e) { console.warn(e); return 0; } };
 const TIPOS = { ...(RAPIDO && { rapido: ['Rápido', 'Serviço rápido'] }), diaria: ['Diária', 'Diária'], emprego: ['Emprego', 'Emprego (carteira assinada)'] };
 const contaTipo = a => { const n = a.servicos.filter(s => s[tipoVisto]).length; return n ? `${n} de ${a.servicos.length} aparecem` : 'A área toda está escondida'; };
+const jaTem = n => n ? `<p class="fraco">Esta pessoa já recebeu ${plural(n, 'advertência', 'advertências')}.</p>` : '';
+const advertir = (origem, id, nome) => `<button class="claro" data-acao="advertir" data-origem="${origem}" data-id="${esc(id)}" data-nome="${esc(nome)}">Dar advertência</button>`;
 const ABAS = { aprovar: 'Aprovar', denuncias: 'Denúncias', servicos: 'Serviços', numeros: 'Números' };
 function desenhar() {
   const d = dados;
@@ -155,9 +165,9 @@ function desenhar() {
     + secao('Esperando você aprovar', d.analise.map(v => cartao(v, '', `<button data-acao="aprovar" data-id="${esc(v.id)}">Aprovar</button><button class="claro" data-acao="recusar" data-id="${esc(v.id)}">Recusar</button>`)), 'Nenhum anúncio esperando.')
     + secao('Empresas para conferir', novas.map(e => empresa(e, `<button data-acao="empresa-ok" data-id="${esc(e.pessoa)}">Aceitar empresa</button><button class="claro" data-acao="empresa-nao" data-id="${esc(e.pessoa)}">Recusar</button>`, prazo(e))))
     + secao('Aceitos, esperando o Pix', esperando.map(v => cartao(v, `<p class="fraco">Falta pagar ${dinheiro(v.falta)}. Código no Pix: ${esc(v.codigo)}</p>`, `<button data-acao="recebido" data-id="${esc(v.id)}">Recebi, colocar no ar</button>`))),
-  denuncias: () => secao('Anúncios denunciados', d.denuncias.map(v => cartao(v, `<p class="erro texto">Denúncia: ${esc(v.texto)}</p>`, `<button data-acao="recusar" data-id="${esc(v.id)}">Tirar do ar</button><button class="claro" data-acao="resolver" data-id="${esc(v.denuncia)}">Está tudo certo</button>`)), 'Nenhum anúncio denunciado.')
-    + secao('Conversas denunciadas', d.conversas.map(c => `<article class="cartao"><h3>${esc(c.titulo)}</h3><p class="erro texto">${esc(c.quem_nome)} denunciou ${esc(c.acusado_nome)}: ${esc(c.texto)}</p><details><summary>Ler a conversa (${plural(c.copia.length, 'mensagem', 'mensagens')})</summary>${c.copia.map(m => `<p class="texto"><b>${esc(m.nome)}</b>, ${hora(m.quando)}<br>${esc(m.texto)}</p>`).join('')}</details><div class="acoes"><button data-acao="resolver-conversa" data-id="${esc(c.id)}">Está tudo certo</button><button class="claro perigo" data-acao="bloquear" data-id="${esc(c.acusado)}" data-nome="${esc(c.acusado_nome)}">Bloquear pessoa</button></div></article>`), 'Nenhuma conversa denunciada.')
-    + secao('Pessoas bloqueadas', d.bloqueados.map(p => `<article class="cartao"><h3>${esc(p.nome)}</h3><div class="acoes"><button class="claro" data-acao="desbloquear" data-id="${esc(p.id)}">Desbloquear</button></div></article>`), 'Ninguém bloqueado.'),
+  denuncias: () => secao('Anúncios denunciados', d.denuncias.map(v => cartao(v, `<p class="erro texto">Denúncia: ${esc(v.texto)}</p>${jaTem(v.advertencias)}${v.no_ar ? '' : '<p class="fraco">O anúncio já saiu do ar.</p>'}`, `<button data-acao="resolver" data-id="${esc(v.denuncia)}">Está tudo certo</button>${v.no_ar ? `<button class="claro" data-acao="recusar" data-id="${esc(v.id)}">Tirar do ar</button>` : ''}${advertir('anuncio', v.denuncia, v.dono_nome)}`)), 'Nenhum anúncio denunciado.')
+    + secao('Conversas denunciadas', d.conversas.map(c => `<article class="cartao"><h3>${esc(c.titulo)}</h3><p class="erro texto">${esc(c.quem_nome)} denunciou ${esc(c.acusado_nome)}: ${esc(c.texto)}</p>${jaTem(c.advertencias)}<details><summary>Ler a conversa (${plural(c.copia.length, 'mensagem', 'mensagens')})</summary>${c.copia.map(m => `<p class="texto"><b>${esc(m.nome)}</b>, ${hora(m.quando)}<br>${esc(m.texto)}</p>`).join('')}</details><div class="acoes"><button data-acao="resolver-conversa" data-id="${esc(c.id)}">Está tudo certo</button>${advertir('conversa', c.id, c.acusado_nome)}<button class="claro perigo" data-acao="bloquear" data-id="${esc(c.acusado)}" data-nome="${esc(c.acusado_nome)}">Bloquear pessoa</button></div></article>`), 'Nenhuma conversa denunciada.')
+    + secao('Pessoas bloqueadas', d.bloqueados.map(p => `<article class="cartao"><h3>${esc(p.nome)}</h3><p class="texto">${p.motivo ? 'Motivo: ' + esc(p.motivo) : 'Bloqueio antigo, sem motivo escrito.'}</p><div class="acoes"><button class="claro" data-acao="desbloquear" data-id="${esc(p.id)}">Desbloquear</button></div></article>`), 'Ninguém bloqueado.'),
   servicos: () => `<section><h2>Adicionar serviço</h2><p class="fraco">O serviço novo entra em Diária e em Emprego. Depois, esconda onde não quiser.</p><form id="f-servico" class="cartao"><label>Área<select id="s-area">${d.areas.map(a => `<option value="${esc(a.area)}">${esc(a.area)}</option>`).join('')}<option value="">Criar uma área nova</option></select></label>
       <label id="s-nova-l" hidden>Nome da área nova<input id="s-nova" minlength="2" maxlength="30" placeholder="Ex.: Festas e eventos"></label><label>Nome do serviço<input id="s-nome" required minlength="2" maxlength="40" autocomplete="off" placeholder="Ex.: Montador de móveis"></label><div class="acoes"><button>Adicionar</button></div></form></section>
     <section><h2>O que aparece em cada tipo</h2>
@@ -242,16 +252,23 @@ const acoes = {
     await rpc('admin_cobranca', { ligar: false, chave_pix: '', recebedor: '' }); await abrir(); dizer('Cobrança desligada.');
   },
   async recusar(id) {
-    const r = await perguntar('Por que recusar?', 'A pessoa recebe o motivo no app e pode corrigir. Toque em um motivo pronto ou escreva o seu.', 'Recusar e avisar', true); if (!r) return;
+    const r = await perguntar('Por que recusar?', 'A pessoa recebe o motivo no app e pode corrigir. Toque em um motivo pronto ou escreva o seu.', 'Recusar e avisar', MOTIVOS); if (!r) return;
     await rpc('admin_decidir', { qual: id, aprovar: false, texto: r.texto });
     const n = await avisar({ decisao: id });
     await abrir(); dizer(n ? 'Anúncio recusado. A pessoa recebeu o aviso no celular.' : 'Anúncio recusado. O aviso não chegou no celular, mas a pessoa vê o motivo em "Meus" quando abrir o app.');
   },
-  motivo(i) { const c = $('#dlg-c'), t = MOTIVOS[i][1]; if (!c.value.includes(t)) c.value = (c.value.trim() + ' ' + t).trim().slice(0, 300); },
+  motivo(i) { const c = $('#dlg-c'), t = prontos[i][1]; if (!c.value.includes(t)) c.value = (c.value.trim() + ' ' + t).trim().slice(0, 300); },
 
   async resolver(id) { await rpc('admin_denuncia_resolvida', { qual: id }); await abrir(); dizer('Denúncia resolvida.'); },
   async 'resolver-conversa'(id) { await rpc('admin_conversa_resolvida', { qual: id }); await abrir(); dizer('Denúncia resolvida.'); },
-  async bloquear(id, b) { if (!await perguntar(`Bloquear ${b.dataset.nome}?`, 'Os anúncios somem do app e a pessoa não consegue mais usar a conta.', 'Bloquear')) return; await rpc('admin_bloquear', { pessoa: id, bloquear: true }); await abrir(); dizer('Pessoa bloqueada.'); },
+  async advertir(id, b) {
+    const r = await perguntar(`Dar advertência para ${b.dataset.nome}?`, 'A pessoa é avisada, ao abrir o app, de que recebemos uma denúncia, conferimos, e a conta pode ser suspensa se acontecer de novo. Não dizemos quem denunciou.' + (b.dataset.origem === 'anuncio' ? ' O anúncio dela não muda.' : '') + ' Escolha um motivo pronto ou escreva o seu.', 'Enviar advertência', CONDUTAS); if (!r) return;
+    await rpc('admin_advertir', { origem: b.dataset.origem, qual: Number(id), texto: r.texto }); await abrir(); dizer('Advertência enviada. A denúncia foi resolvida.');
+  },
+  async bloquear(id, b) {
+    const r = await perguntar(`Bloquear ${b.dataset.nome}?`, 'Os anúncios somem do app e a pessoa não consegue mais usar a conta. Ela vê o motivo que você escrever, e as denúncias contra ela saem da tela.', 'Bloquear', CONDUTAS); if (!r) return;
+    await rpc('admin_bloquear', { pessoa: id, bloquear: true, texto: r.texto }); await abrir(); dizer('Pessoa bloqueada. Ela vê o motivo ao abrir o app.');
+  },
   async desbloquear(id) { await rpc('admin_bloquear', { pessoa: id, bloquear: false }); await abrir(); dizer('Pessoa desbloqueada.'); },
 };
 function pintarTipo(c, a) {
